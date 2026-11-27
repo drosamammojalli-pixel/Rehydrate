@@ -29,7 +29,6 @@ jobs:
           curl -fLo tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
           unzip -q tools.zip
           mv cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
-
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
@@ -50,58 +49,55 @@ jobs:
           mkdir project
           unzip -o Rehydrate_Starter_v0.1.0.zip -d project
 
-      - name: Fix Java and Kotlin targets
+      - name: Replace app Gradle configuration
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
+          cat > project/app/build.gradle.kts <<'EOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+              id("org.jetbrains.kotlin.plugin.compose")
+          }
 
-          p = Path("project/app/build.gradle.kts")
-          if not p.exists():
-              raise SystemExit("ERROR: app/build.gradle.kts not found")
+          android {
+              namespace = "com.medsnacks.rehydrate"
+              compileSdk = 35
 
-          s = p.read_text()
+              defaultConfig {
+                  applicationId = "com.medsnacks.rehydrate"
+                  minSdk = 26
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "0.1.0"
+              }
 
-          if "android {" not in s:
-              raise SystemExit("ERROR: Android configuration block not found")
-
-          # Remove existing compileOptions and kotlinOptions blocks
-          s = re.sub(
-              r'\n\s*compileOptions\s*\{[^}]*\}',
-              '',
-              s
-          )
-          s = re.sub(
-              r'\n\s*kotlinOptions\s*\{[^}]*\}',
-              '',
-              s
-          )
-
-          # Insert explicit Java 17 and Kotlin 17 targets
-          s = s.replace(
-              "android {",
-              """android {
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
               }
+
               kotlinOptions {
                   jvmTarget = "17"
-              }""",
-              1
-          )
+              }
 
-          p.write_text(s)
+              buildFeatures {
+                  compose = true
+              }
+          }
 
-          if "sourceCompatibility = JavaVersion.VERSION_17" not in s:
-              raise SystemExit("ERROR: Java 17 configuration missing")
+          dependencies {
+              implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+              implementation("androidx.activity:activity-compose:1.10.0")
+              implementation("androidx.compose.ui:ui")
+              implementation("androidx.compose.ui:ui-tooling-preview")
+              implementation("androidx.compose.material3:material3")
+              implementation("androidx.compose.material:material-icons-extended")
+              debugImplementation("androidx.compose.ui:ui-tooling")
+          }
+          EOF
 
-          if 'jvmTarget = "17"' not in s:
-              raise SystemExit("ERROR: Kotlin 17 configuration missing")
-
-          print("Verified Java 17 and Kotlin 17:")
-          print(s)
-          PY
+      - name: Verify Gradle configuration
+        run: |
+          cat project/app/build.gradle.kts
 
       - name: Build APK
         run: |
